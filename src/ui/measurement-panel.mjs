@@ -112,12 +112,18 @@ export function showReport(ui, report) {
     evidenceDetails(document, report))
 }
 
-function compareSide(document, report) {
+function compareSide(document, report, preserved) {
   const pane = section(document, modeLabels[report.mode])
   const { measurements, continuity } = report
   pane.setAttribute('data-side', report.mode)
+  pane.setAttribute('data-preserves', String(preserved))
   pane.append(
     el(document, 'p', { text: report.from + ' → ' + report.to, className: 'muted' }),
+    el(document, 'span', {
+      className: preserved ? 'state' : 'state warning',
+      text: preserved ? '保住编校现场' : '丢失编校现场',
+      attrs: { 'data-side-state': report.mode }
+    }),
     metrics(document, [
       ['writes', '节点增减', measurements.mutations.added + measurements.mutations.removed],
       ['notes', '旁注丢失', continuity.changes.draftLosses.length],
@@ -135,15 +141,20 @@ export function showComparison(ui, comparison) {
     }))
     return
   }
+  const recommended = Boolean(comparison.mode)
   const header = el(document, 'div', {
-    className: 'recommendation',
-    attrs: { 'data-recommendation': comparison.mode }
+    className: recommended ? 'recommendation' : 'recommendation warning',
+    attrs: { 'data-recommendation': comparison.mode ?? 'none' }
   })
   header.append(
-    el(document, 'strong', { text: '建议 ' + modeLabels[comparison.mode] }),
+    el(document, 'strong', {
+      text: recommended ? '建议 ' + modeLabels[comparison.mode] : '暂不建议采用',
+      attrs: { 'data-recommendation-label': '' }
+    }),
     el(document, 'p', { text: comparison.basis }),
     action(document, 'download-comparison', '下载对照记录', 'button small quiet')
   )
   ui.comparison.replaceChildren(header,
-    compareSide(document, comparison.first), compareSide(document, comparison.second))
+    compareSide(document, comparison.first, comparison.preserves?.[comparison.first.mode] ?? true),
+    compareSide(document, comparison.second, comparison.preserves?.[comparison.second.mode] ?? true))
 }

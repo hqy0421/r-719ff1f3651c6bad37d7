@@ -41,3 +41,68 @@ test('built workbench exercises native input, mutation observation, layout, and 
   assert.match(await run(`document.querySelector('[data-pane="report"]').textContent`), /整页重建/)
   assert.equal(await run(`document.querySelector('[data-card="credits"] [data-note]').value`), '')
 })
+
+function ready(page) {
+  return eventually(() => page.evaluate(
+    `document.querySelector('[data-current]').dataset.busy === 'false'`))
+}
+
+test('dual strategy measures both paths from one edition, window and editorial state', {
+  timeout: 45000
+}, async t => {
+  const browser = await chromium({ output: true })
+  t.after(() => browser.close())
+  const page = await browser.open()
+  const run = expression => page.evaluate(expression)
+  t.diagnostic(browser.version.product)
+
+  await run(`document.querySelector('[data-card="tide-window"] [data-note]').focus()`)
+  await page.call('Input.insertText', { text: '核对题注' })
+  await run(`document.querySelector('[data-frame]').scrollTop = 40`)
+  await run(`document.querySelector('[data-revision="two-pass"] [data-action="compare"]').click()`)
+  await ready(page)
+
+  const sides = await run(`Array.from(document.querySelectorAll('[data-side]'), pane => [
+    pane.dataset.side,
+    pane.dataset.preserves,
+    pane.querySelector('p.muted').textContent,
+    pane.querySelector('[data-metric="notes"] dd').textContent
+  ])`)
+  assert.deepEqual(sides, [
+    ['incremental', 'false', 'opening → two-pass', '1'],
+    ['rebuild', 'false', 'opening → two-pass', '1']
+  ])
+  assert.equal(await run(`document.querySelector('[data-recommendation]').dataset.recommendation`), 'none')
+  assert.match(await run(`document.querySelector('[data-recommendation-label]').textContent`), /暂不建议/)
+  assert.equal(await run(`document.querySelectorAll('[data-history="two-pass"]').length`), 0)
+  assert.equal(await run(`document.querySelector('[data-current]').dataset.revisionId`), 'opening')
+  assert.equal(await run(`document.querySelector('[data-card="tide-window"] [data-note]').value`),
+    '核对题注')
+})
+
+test('a path that keeps the editorial state is recommended before cost is compared', {
+  timeout: 45000
+}, async t => {
+  const browser = await chromium({ output: true })
+  t.after(() => browser.close())
+  const page = await browser.open()
+  const run = expression => page.evaluate(expression)
+  t.diagnostic(browser.version.product)
+
+  await run(`document.querySelector('[data-card="credits"] [data-note]').focus()`)
+  await page.call('Input.insertText', { text: '核对出处' })
+  await run(`document.querySelector('[data-revision="two-pass"] [data-action="compare"]').click()`)
+  await ready(page)
+
+  assert.deepEqual(await run(`Array.from(document.querySelectorAll('[data-side]'), pane => [
+    pane.dataset.side, pane.dataset.preserves
+  ])`), [['incremental', 'true'], ['rebuild', 'false']])
+  assert.equal(await run(`document.querySelector('[data-recommendation]').dataset.recommendation`),
+    'incremental')
+  assert.match(await run(`document.querySelector('[data-recommendation] p').textContent`),
+    /保住编校现场/)
+  assert.equal(await run(`document.querySelectorAll('[data-history="two-pass"]').length`), 1)
+  assert.equal(await run(`document.querySelector('[data-current]').dataset.revisionId`), 'two-pass')
+  assert.equal(await run(`document.querySelector('[data-card="credits"] [data-note]').value`),
+    '核对出处')
+})

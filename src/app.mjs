@@ -90,6 +90,10 @@ function createApp(root) {
     onReport: report => {
       refresh()
       announce('已呈现 ' + report.to)
+    },
+    onHold: comparison => {
+      refresh()
+      announce(comparison.basis)
     }
   })
 

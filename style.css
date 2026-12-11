@@ -799,6 +799,12 @@ summary:focus-visible,
   background: #f2f4ed;
 }
 
+.recommendation.warning {
+  border-left: 3px solid var(--alert);
+  background: var(--alert-ground);
+  color: inherit;
+}
+
 .recommendation p,
 .delivery-result p {
   margin: 4px 0 6px;

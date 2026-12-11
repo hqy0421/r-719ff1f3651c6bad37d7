@@ -1,9 +1,10 @@
 import { prepareRevision, editionDelta } from '../manuscript/revision.mjs'
 import { compareReports } from '../measure/compare.mjs'
+import { captureReader, restoreReader } from '../reader/controls.mjs'
 import { SerialDesk } from './inbox.mjs'
 
 export class PressSession {
-  constructor({ opening, board, inbox, recorder, history, busy, onReport }) {
+  constructor({ opening, board, inbox, recorder, history, busy, onReport, onHold }) {
     this.opening = opening
     this.board = board
     this.inbox = inbox
@@ -11,6 +12,7 @@ export class PressSession {
     this.history = history
     this.serial = new SerialDesk(busy)
     this.onReport = onReport
+    this.onHold = onHold ?? (() => {})
     this.current = opening
     this.latest = null
     this.comparison = null
@@ -61,16 +63,36 @@ export class PressSession {
     this.onReport(report)
   }
 
-  compare(id) {
-    return this.serial.submit(async () => {
-      const batch = this.inbox.get(id)
-      if (!batch || this.inbox.wasApplied(id)) throw new RangeError('请选择一份未采用的修订')
-      const target = prepareRevision(this.current, batch)
-      const first = await this.recorder.record(target, 'incremental')
-      const second = await this.recorder.record(target, 'rebuild')
-      this.comparison = compareReports(first, second)
-      this.finish(batch, target, second, '双策略对照')
+  async runComparison(id) {
+    const batch = this.inbox.get(id)
+    if (!batch || this.inbox.wasApplied(id)) throw new RangeError('请选择一份未采用的修订')
+    const target = prepareRevision(this.current, batch)
+    const baseline = captureReader(this.board)
+    const first = await this.recorder.record(target, 'incremental')
+    this.restoreBaseline(baseline)
+    const second = await this.recorder.record(target, 'rebuild')
+    this.comparison = compareReports(first, second)
+    if (!this.comparison.mode) {
+      this.restoreBaseline(baseline)
+      this.onHold(this.comparison)
       return this.comparison
-    })
+    }
+    const chosen = this.comparison.mode === 'incremental' ? first : second
+    if (chosen !== second) {
+      this.restoreBaseline(baseline)
+      this.board.update(target, chosen.mode)
+    }
+    this.finish(batch, target, chosen, '双策略对照')
+    return this.comparison
+  }
+
+  restoreBaseline(saved) {
+    this.board.rebuild(this.current)
+    this.board.setFilter(this.board.filter)
+    restoreReader(this.board, saved)
+  }
+
+  compare(id) {
+    return this.serial.submit(() => this.runComparison(id))
   }
 }

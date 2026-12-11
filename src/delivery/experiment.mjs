@@ -57,6 +57,7 @@ export function comparisonRecord(comparison) {
     suggestion: {
       mode: comparison.mode,
       basis: comparison.basis,
+      preserves: comparison.preserves,
       costDelta: comparison.costDelta,
       writeDelta: comparison.writeDelta
     },

@@ -86,10 +86,32 @@ test('reader state differences separate native focus, note and table losses', ()
 })
 
 test('comparison measures direct mutations and uses immediate write time as a tie-breaker', () => {
-  const report = (mode, cost, writeMs) => ({
+  const kept = { draftLosses: [], readLosses: [], tableLosses: [], focusLost: false, selectionLost: false, anchorChanged: false }
+  const lost = { ...kept, draftLosses: ['tide-window'] }
+  const report = (mode, cost, writeMs, changes = kept) => ({
     mode,
+    continuity: { changes },
     measurements: { mutations: { added: cost, removed: 0, attributes: 0, text: 0 }, writeMs }
   })
   assert.equal(compareReports(report('incremental', 2, 3), report('rebuild', 6, 1)).mode, 'incremental')
+  assert.equal(compareReports(report('incremental', 2, 3), report('rebuild', 2, 3)).mode, 'incremental')
   assert.equal(compareReports(report('incremental', 2, 3), report('rebuild', 2, 1)).mode, 'rebuild')
+})
+
+test('state preservation decides the path before cost is compared', () => {
+  const kept = { draftLosses: [], readLosses: [], tableLosses: [], focusLost: false, selectionLost: false, anchorChanged: false }
+  const lost = { ...kept, draftLosses: ['tide-window'] }
+  const report = (mode, cost, changes) => ({
+    mode,
+    continuity: { changes },
+    measurements: { mutations: { added: cost, removed: 0, attributes: 0, text: 0 }, writeMs: 1 }
+  })
+  const cheaperButLossy = compareReports(report('incremental', 1, lost), report('rebuild', 9, kept))
+  assert.equal(cheaperButLossy.mode, 'rebuild')
+  assert.equal(cheaperButLossy.preserves.incremental, false)
+  assert.equal(cheaperButLossy.preserves.rebuild, true)
+  assert.match(cheaperButLossy.basis, /编校现场/)
+  const bothLossy = compareReports(report('incremental', 1, lost), report('rebuild', 2, lost))
+  assert.equal(bothLossy.mode, null)
+  assert.match(bothLossy.basis, /暂不建议/)
 })
